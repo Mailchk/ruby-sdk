@@ -6,56 +6,87 @@ module Mailchk
       @http_client = Http::Client.new(api_key, base_url: base_url, timeout: timeout)
     end
 
-    # Validate a single email address
+    # Validate a single email address synchronously.
+    # Returns a ValidationResult.
     def validate(email)
       validate_email_parameter(email)
-      
-      response = http_client.post('/check', { email: normalize_email(email) })
+      normalized = normalize_email(email)
+      response = http_client.get('/check', { email: normalized })
       ValidationResult.from_hash(response)
     end
 
-    # Validate multiple email addresses (up to 100)
+    # Validate a single email address asynchronously.
+    # Returns a Thread; call .value on it to block and retrieve the ValidationResult
+    # (or re-raise any exception thrown during validation).
+    def validate_async(email)
+      Thread.new { validate(email) }
+    end
+
+    # Validate multiple email addresses synchronously (max 100).
+    # Returns a BulkValidationResult.
     def validate_bulk(emails)
       validate_bulk_parameters(emails)
-      
-      normalized_emails = emails.map { |email| normalize_email(email) }
+      normalized_emails = emails.map { |e| normalize_email(e) }
       response = http_client.post('/check/bulk', { emails: normalized_emails })
       BulkValidationResult.from_hash(response)
     end
 
-    # Get API usage information
-    def usage
-      response = http_client.get('/usage')
-      UsageInfo.from_hash(response)
+    # Validate multiple email addresses asynchronously.
+    # Returns a Thread; call .value to block and retrieve the BulkValidationResult.
+    def validate_bulk_async(emails)
+      Thread.new { validate_bulk(emails) }
     end
 
-    # Convenience methods for quick checks
-    def valid?(email)
+    # -----------------------------------------------------------------
+    # Spec-required helper methods (each calls validate internally)
+    # -----------------------------------------------------------------
+
+    def is_valid(email)
       validate(email).valid
     end
 
-    def disposable?(email)
-      validate(email).disposable?
+    def is_disposable(email)
+      validate(email).disposable
     end
 
-    def safe?(email)
-      validate(email).safe?
-    end
-
-    def high_risk?(email)
-      validate(email).high_risk?
-    end
-
-    def risk_score(email)
+    def get_risk_score(email)
       validate(email).risk_score
     end
 
-    def deliverability_score(email)
+    def get_deliverability_score(email)
       validate(email).deliverability_score
     end
 
+    # -----------------------------------------------------------------
+    # Ruby-idiomatic aliases
+    # -----------------------------------------------------------------
+
+    def valid?(email)
+      is_valid(email)
+    end
+
+    def disposable?(email)
+      is_disposable(email)
+    end
+
+    def safe?(email)
+      validate(email).is_safe
+    end
+
+    def high_risk?(email)
+      validate(email).is_high_risk
+    end
+
+    def risk_score(email)
+      get_risk_score(email)
+    end
+
+    def deliverability_score(email)
+      get_deliverability_score(email)
+    end
+
     def deliverable?(email, threshold = 50)
-      validate(email).deliverable?(threshold)
+      validate(email).is_deliverable(threshold)
     end
 
     private
@@ -63,7 +94,7 @@ module Mailchk
     def validate_email_parameter(email)
       raise ArgumentError, "Email cannot be nil" if email.nil?
       raise ArgumentError, "Email cannot be empty" if email.to_s.strip.empty?
-      
+
       normalized = normalize_email(email)
       unless valid_email_format?(normalized)
         raise ArgumentError, "Invalid email format: #{email}"
@@ -74,7 +105,7 @@ module Mailchk
       raise ArgumentError, "Emails cannot be nil" if emails.nil?
       raise ArgumentError, "Emails array cannot be empty" if emails.empty?
       raise ArgumentError, "Too many emails (max 100)" if emails.length > 100
-      
+
       emails.each_with_index do |email, index|
         begin
           validate_email_parameter(email)
@@ -89,8 +120,7 @@ module Mailchk
     end
 
     def valid_email_format?(email)
-      # Basic email format validation
-      email =~ /\A[^@\s]+@[^@\s]+\.[^@\s]+\z/
+      email =~ /\A[^\s@]+@[^\s@]+\.[^\s@]+\z/
     end
   end
 end

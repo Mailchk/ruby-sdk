@@ -1,18 +1,36 @@
 module Mailchk
   class BulkValidationResult
-    attr_accessor :total, :valid, :invalid, :disposable, :results
+    attr_reader :total, :valid, :invalid, :disposable, :results
 
     def initialize(data = {})
-      @total = data['total'] || data[:total] || 0
-      @valid = data['valid'] || data[:valid] || 0
-      @invalid = data['invalid'] || data[:invalid] || 0
-      @disposable = data['disposable'] || data[:disposable] || 0
-      @results = parse_results(data['results'] || data[:results] || [])
+      @results   = parse_results(data['results'] || data[:results] || [])
+      # Counts are derived from results — never deserialised from the response body.
+      @total     = @results.length
+      @valid     = @results.count(&:valid)
+      @invalid   = @results.count { |r| !r.valid }
+      @disposable = @results.count(&:disposable)
     end
 
-    def valid_percentage
+    # -----------------------------------------------------------------
+    # Spec-required helper methods
+    # -----------------------------------------------------------------
+
+    def get_valid_percentage
       return 0.0 if total.zero?
       (valid.to_f / total * 100).round(2)
+    end
+
+    def get_disposable_percentage
+      return 0.0 if total.zero?
+        (disposable.to_f / total * 100).round(2)
+    end
+
+    # -----------------------------------------------------------------
+    # Ruby-idiomatic aliases
+    # -----------------------------------------------------------------
+
+    def valid_percentage
+      get_valid_percentage
     end
 
     def invalid_percentage
@@ -21,11 +39,9 @@ module Mailchk
     end
 
     def disposable_percentage
-      return 0.0 if total.zero?
-      (disposable.to_f / total * 100).round(2)
+      get_disposable_percentage
     end
 
-    # Rails-friendly methods
     def valid_emails
       results.select(&:valid)
     end
@@ -48,11 +64,11 @@ module Mailchk
 
     def to_h
       {
-        'total' => total,
-        'valid' => valid,
-        'invalid' => invalid,
+        'total'      => total,
+        'valid'      => valid,
+        'invalid'    => invalid,
         'disposable' => disposable,
-        'results' => results.map(&:to_h)
+        'results'    => results.map(&:to_h)
       }
     end
 
@@ -65,13 +81,9 @@ module Mailchk
 
     def parse_results(results)
       return [] unless results.is_a?(Array)
-      
+
       results.map do |result|
-        if result.is_a?(ValidationResult)
-          result
-        else
-          ValidationResult.from_hash(result)
-        end
+        result.is_a?(ValidationResult) ? result : ValidationResult.from_hash(result)
       end
     end
   end

@@ -37,5 +37,5 @@ Gem::Specification.new do |spec|
   spec.add_development_dependency "vcr", "~> 6.0"
   spec.add_development_dependency "rubocop", "~> 1.0"
   spec.add_development_dependency "yard", "~> 0.9"
-  spec.add_development_dependency "rails", ">= 6.0"
+  # spec.add_development_dependency "rails", ">= 6.0"  # Optional — needed only for Rails integration
 end

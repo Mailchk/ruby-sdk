@@ -8,6 +8,7 @@ require 'bundler/setup'
 require 'mailchk'
 require 'webmock/rspec'
 require 'vcr'
+require 'rspec/collection_matchers'
 
 # Configure WebMock
 WebMock.disable_net_connect!(allow_localhost: true)
@@ -19,6 +20,11 @@ VCR.configure do |config|
   config.configure_rspec_metadata!
   config.filter_sensitive_data('<API_KEY>') { ENV['MAILCHK_API_KEY'] || 'test_api_key' }
 end
+
+# Suppress Ruby's default "thread terminated with exception" stderr noise.
+# Threads that raise intentionally (e.g. async error-handling specs) are
+# tested via Thread#value, which re-raises the exception in the caller.
+Thread.report_on_exception = false
 
 RSpec.configure do |config|
   config.expect_with :rspec do |c|

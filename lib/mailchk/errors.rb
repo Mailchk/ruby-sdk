@@ -1,6 +1,6 @@
 module Mailchk
   # Base exception class for all Mailchk errors
-  class Error < StandardError
+  class MailchkException < StandardError
     attr_reader :status_code, :response
 
     def initialize(message, status_code: nil, response: nil)
@@ -10,11 +10,11 @@ module Mailchk
     end
   end
 
-  # Authentication failed - invalid API key
-  class AuthenticationError < Error; end
+  # Authentication failed - invalid API key (401)
+  class AuthenticationException < MailchkException; end
 
-  # Rate limit exceeded
-  class RateLimitError < Error
+  # Rate limit exceeded (429)
+  class RateLimitException < MailchkException
     attr_reader :retry_after
 
     def initialize(message, retry_after: nil, **kwargs)
@@ -23,18 +23,33 @@ module Mailchk
     end
   end
 
-  # Request validation failed
-  class ValidationError < Error; end
+  # Request validation failed (400) - includes parsed message and code from response body
+  class ValidationException < MailchkException
+    attr_reader :code
+
+    def initialize(message, code: nil, **kwargs)
+      super(message, **kwargs)
+      @code = code
+    end
+  end
 
   # Server error (5xx)
-  class ServerError < Error; end
+  class ApiException < MailchkException; end
 
   # Network/connection error
-  class ConnectionError < Error; end
+  class ConnectionError < MailchkException; end
 
   # Timeout error
-  class TimeoutError < Error; end
+  class TimeoutError < MailchkException; end
 
   # Invalid configuration
-  class ConfigurationError < Error; end
+  class ConfigurationError < MailchkException; end
+
+  # Backward-compatible aliases
+  Error            = MailchkException
+  MailchkError     = MailchkException
+  AuthenticationError = AuthenticationException
+  RateLimitError   = RateLimitException
+  ValidationError  = ValidationException
+  ServerError      = ApiException
 end
